@@ -10,3 +10,11 @@ Use synthetic data in the simulation environment. Live database and browser veri
 - Upstream has public avatar assets and private CRM Storage policies. Independently test cross-tenant reads, signed URL lifetime and each media object type.
 
 Keep service-role credentials server-side. Configure the site URL and invitation hostname to the actual demo origin. Report sensitive issues privately to the TeamInbox repository owner.
+
+## Milestone 2 controls
+
+- Migration 062 restricts conversation access to administrators within their own workspace and employees assigned to each thread. Message reads inherit the conversation policy.
+- Authenticated message writes go through a checked simulation RPC. The RPC locks the actor's membership during a write and checks assignment and role. Member removal changes the live membership checked by RLS even for an already-issued access token.
+- The simulation schema disables chat attachments and restricts the inherited aggregate dashboard RPC. Hosted media access and the broader inherited Supabase grants require verification on the dedicated service.
+- Audit rows are written by database triggers for membership moves, role changes and assignment changes. Administrators can read their workspace events. An audit row carries stable user and workspace identifiers and excludes message content.
+- The demo presents fictional phone numbers as password-login identifiers. Supabase Auth stores reserved email aliases. Provide generated passwords through an owner-controlled password manager. Existing exposed credentials require rotation before reuse. The fixture generator creates fresh credentials and keeps them outside the source tree.

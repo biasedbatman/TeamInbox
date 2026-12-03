@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: teaminbox-demo
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build && cp -R public .next/standalone/ && cp -R .next/static .next/standalone/.next/
+    startCommand: HOSTNAME=0.0.0.0 node .next/standalone/server.js
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: NEXT_PUBLIC_TEAMINBOX_SIMULATION
+        value: "true"
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: ALLOWED_INVITE_HOSTS
+        sync: false

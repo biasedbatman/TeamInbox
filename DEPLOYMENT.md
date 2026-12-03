@@ -8,3 +8,13 @@
 6. Before publishing a demo link, run the DB isolation, revocation, attachment and restart acceptance checks in [TEST_REPORT.md](TEST_REPORT.md).
 
 Hosted access is pending owner account authentication. No TeamInbox public URL has been provisioned.
+
+## Milestone 2 operator runbook
+
+The private source repository is [h4timfr/TeamInbox](https://github.com/h4timfr/TeamInbox). Connect Render only to this repository. Use the checked-in Render Blueprint and confirm the service is Free and the workspace has no billing method. Create a standalone Supabase Free project in Mumbai (`ap-south-1`) when selectable. Keep the Supabase service key out of Render. [Supabase regions](https://supabase.com/docs/guides/platform/regions) · [Render Free](https://render.com/docs/free)
+
+1. Apply the migrations to the dedicated project. Migration 062 configures the text-only demonstration and restricts the inherited dashboard RPC, message writes and chat attachments. Use a fresh project with no live messaging configuration, API keys or jobs.
+2. In an operator terminal, set `TEAMINBOX_DEMO_URL`, `TEAMINBOX_DEMO_PUBLIC_KEY`, `TEAMINBOX_DEMO_SERVICE_KEY` and `TEAMINBOX_DEMO_CONFIRM=dedicated-demo`. Run `node scripts/seed-demo.mjs ABSOLUTE_PRIVATE_CREDENTIAL_FILE` from the repository. Use a file in a private OS directory outside Git, then import it into an owner-controlled password manager and share individual logins there. The command generates two owners and ten employees with independent random passwords and fictional phone identifiers. Email aliases are internal login identifiers. No phone ownership is verified.
+3. For Windows preview, build with the same public URL/key and `NEXT_PUBLIC_TEAMINBOX_SIMULATION=true`. Run `node scripts/preview-demo.mjs` with those settings in the process environment. It copies standalone assets and binds to `127.0.0.1:3193` using the bundled Node server. No Windows security configuration change is needed.
+4. Run `node scripts/test-demo-database.mjs ABSOLUTE_PRIVATE_CREDENTIAL_FILE`. Use `TEAMINBOX_TEST_REVOKE=true` only for disposable local fixtures. For browser verification, run `node scripts/test-demo-browser.mjs ABSOLUTE_PRIVATE_CREDENTIAL_FILE` with Playwright installed separately or set `TEAMINBOX_PLAYWRIGHT_MODULE` to its installed `index.mjs`. An installed Chromium executable can be supplied through `TEAMINBOX_BROWSER_EXECUTABLE`. For hosted browser checks set `TEAMINBOX_BROWSER_URL` to the assigned Render origin.
+5. Replay migrations and run the upstream schema check, then review the Supabase security advisor and resolve findings relevant to the hosted demo before distributing its URL.

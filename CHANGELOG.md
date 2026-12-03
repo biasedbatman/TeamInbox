@@ -11,6 +11,10 @@ and polish.
 
 ## TeamInbox — Unreleased
 
+- Added demo phone/password login, an English/Tamil workspace overview, and administrator audit visibility.
+- Added assigned-conversation policies, locked simulation writes and a text-only Storage policy.
+- Added a free Render Blueprint, private synthetic account provisioning, and database and browser acceptance scripts.
+
 - Added the English and Tamil TeamInbox landing page.
 - Apply Indian digit grouping to INR amounts in the shared currency formatter.
 - Added an opt-in shared-inbox simulator for customer and employee text messages. Apply migration 061 to enable persistence in a dedicated demo database.
