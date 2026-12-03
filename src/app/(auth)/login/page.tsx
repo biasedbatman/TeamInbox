@@ -1,5 +1,7 @@
 "use client";
 
+import { demoLoginEmail } from "@/lib/auth/demo-login";
+
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -52,19 +54,26 @@ function LoginPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
+  const demo = process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === "true";
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
 
+    const loginEmail = demo && !email.includes("@") ? demoLoginEmail(email) : email.trim();
+    if (!loginEmail) {
+      setError("Enter your assigned demonstration phone number.");
+      setLoading(false);
+      return;
+    }
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      email: loginEmail,
       password,
     });
 
     if (error) {
-      setError(error.message);
+      setError(demo ? "Invalid phone number or password." : error.message);
       setLoading(false);
       return;
     }
@@ -118,12 +127,13 @@ function LoginPageInner() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-muted-foreground">
-                {t('emailLabel')}
+                {demo ? "Demo phone number or email" : t('emailLabel')}
               </Label>
               <Input
                 id="email"
-                type="email"
-                placeholder={t('emailPlaceholder')}
+                type={demo ? "text" : "email"}
+                autoComplete="username"
+                placeholder={demo ? "+1 202 555 0100" : t('emailPlaceholder')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
