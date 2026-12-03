@@ -591,7 +591,11 @@ function InboxPageInner() {
     <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
       {/* WhatsApp connection banner — in the flex column, not absolute,
           so it pushes the panels down instead of overlapping them. */}
-      {whatsappConnected === false && (
+      {process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === "true" ? (
+        <p className="shrink-0 border-b bg-muted px-4 py-2 text-center text-sm">
+          Simulation mode · Messages stay in TeamInbox
+        </p>
+      ) : whatsappConnected === false && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
           <WifiOff className="h-4 w-4 text-amber-400" />
           <p className="text-xs text-amber-400">

@@ -1,5 +1,7 @@
 "use client";
 
+import { SimulationComposer } from "./simulation-composer";
+
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -1258,6 +1260,9 @@ export function MessageThread({
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                       >
+                        {msg.message_id?.startsWith("simulation:") && (
+                          <p className="px-2 text-xs text-muted-foreground">Simulated message</p>
+                        )}
                         <MessageBubble
                           message={msg}
                           template={
@@ -1297,7 +1302,9 @@ export function MessageThread({
       />
 
       {/* Composer */}
-      <MessageComposer
+      {process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === "true" ? (
+        <SimulationComposer key={conversation.id} conversationId={conversation.id} onMessage={onNewMessage} />
+      ) : <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
         onSend={handleSend}
@@ -1306,7 +1313,7 @@ export function MessageThread({
         onOpenTemplates={handleOpenTemplates}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
-      />
+      />}
 
       <TemplatePicker
         open={templateModalOpen}

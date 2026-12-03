@@ -2,6 +2,11 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
+  if (process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true' &&
+      /^\/api\/(?:whatsapp|ai|automations|flows|v1)(?:\/|$)/.test(request.nextUrl.pathname)) {
+    return NextResponse.json({ error: 'Integration unavailable in simulation mode' }, { status: 404 })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

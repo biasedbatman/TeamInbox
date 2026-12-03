@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { findOrCreateConversation } from '@/lib/conversations/find-or-create';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
@@ -61,7 +63,9 @@ export function ContactDetailView({
   const t = useTranslations('Contacts.detailView');
   const locale = useLocale();
   const supabase = createClient();
-  const { accountId, defaultCurrency } = useAuth();
+  const { accountId, defaultCurrency, user, canSendMessages } = useAuth();
+  const router = useRouter();
+  const simulation = process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true';
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,6 +76,20 @@ export function ContactDetailView({
   // find-or-creates the conversation, so no inbound message is required.
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [sendingTemplate, setSendingTemplate] = useState(false);
+
+  async function openSimulatedConversation() {
+    if (!accountId || !user || !contact || contact.id !== contactId) return;
+    setSendingTemplate(true);
+    try {
+      const conversationId = await findOrCreateConversation(supabase, accountId, user.id, contact.id);
+      if (!conversationId) throw new Error('Conversation unavailable');
+      router.push(`/inbox?c=${conversationId}`);
+    } catch {
+      toast.error('Could not open the simulated conversation.');
+    } finally {
+      setSendingTemplate(false);
+    }
+  }
 
   // Details tab
   const [editName, setEditName] = useState('');
@@ -447,9 +465,9 @@ export function ContactDetailView({
                 </div>
               </div>
               <div className="mt-3">
-                <Button
+                {(!simulation || canSendMessages) && <Button
                   size="sm"
-                  onClick={() => setTemplatePickerOpen(true)}
+                  onClick={simulation ? openSimulatedConversation : () => setTemplatePickerOpen(true)}
                   disabled={sendingTemplate}
                   className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
@@ -458,8 +476,8 @@ export function ContactDetailView({
                   ) : (
                     <LayoutTemplate className="size-4" />
                   )}
-                  {t('sendTemplateBtn')}
-                </Button>
+                  {simulation ? 'Open simulated conversation' : t('sendTemplateBtn')}
+                </Button>}
               </div>
             </SheetHeader>
 
