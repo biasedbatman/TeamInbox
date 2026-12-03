@@ -70,6 +70,7 @@ export async function seedDemo(outputPath) {
     const fixture = { name, accountId, owner, employees: [], conversations: [] }
     fixtures.push(fixture)
     await writeFile(absolute, JSON.stringify(fixtures, null, 2), { mode: 0o600 })
+    const ownerClient = await signIn(owner)
     for (let employee = 1; employee <= 5; employee++) {
       const staff = await createStaff(admin, `0${base + employee}`, `${name} Employee ${employee}`)
       fixture.employees.push(staff)
@@ -90,6 +91,10 @@ export async function seedDemo(outputPath) {
         assigned_agent_id: staff.id,
       }).select('id').single())
       fixture.conversations.push(conversation.id)
+      await checked(ownerClient.rpc('record_simulated_message', {
+        workspace_id: accountId, thread_id: conversation.id,
+        body: `Hello ${name}, could you help with demo enquiry ${employee}?`, incoming: true,
+      }))
     }
     await writeFile(absolute, JSON.stringify(fixtures, null, 2), { mode: 0o600 })
   }
