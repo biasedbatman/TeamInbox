@@ -3,6 +3,8 @@ services:
     name: teaminbox-demo
     runtime: node
     plan: free
+    repo: https://github.com/biasedbatman/TeamInbox
+    branch: main
     buildCommand: npm ci && npm run build && cp -R public .next/standalone/ && cp -R .next/static .next/standalone/.next/
     startCommand: HOSTNAME=0.0.0.0 node .next/standalone/server.js
     envVars:

@@ -1,5 +1,8 @@
 name: Migrations
 
+permissions:
+  contents: read
+
 # Replaces the "Supabase Preview" check, which never worked: it fired
 # only on migration changes and then either 404'd in four seconds
 # ("Postgres config not found") or hung forever waiting on a branch
