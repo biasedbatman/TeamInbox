@@ -9,6 +9,13 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## TeamInbox — Unreleased
+
+- Added the English and Tamil TeamInbox landing page.
+- Apply Indian digit grouping to INR amounts in the shared currency formatter.
+- Added an opt-in shared-inbox simulator for customer and employee text messages. Apply migration 061 to enable persistence in a dedicated demo database.
+- Added deployment, free-tier, architecture, security and validation documentation.
+
 ## [0.8.1] — 2026-07-10
 
 Fixes inbound chats fragmenting into multiple threads for the same

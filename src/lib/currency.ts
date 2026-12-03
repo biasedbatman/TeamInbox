@@ -69,7 +69,7 @@ export function formatCurrency(
   const code = (currency || DEFAULT_CURRENCY).trim();
   const amount = Number(value) || 0;
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(code.toUpperCase() === "INR" ? "en-IN" : undefined, {
       style: "currency",
       currency: code,
       minimumFractionDigits: 0,

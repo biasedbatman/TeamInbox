@@ -18,6 +18,10 @@ describe("formatCurrency", () => {
     expect(formatCurrency(10)).toBe(formatCurrency(10, DEFAULT_CURRENCY));
   });
 
+  it("uses Indian digit grouping for rupees", () => {
+    expect(formatCurrency(1234567, "INR")).toBe("₹12,34,567");
+  });
+
   it("treats an empty-string currency as the default", () => {
     expect(formatCurrency(10, "")).toBe(formatCurrency(10, DEFAULT_CURRENCY));
   });
