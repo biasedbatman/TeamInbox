@@ -33,19 +33,32 @@ try {
       await page.waitForURL('**/dashboard')
       return page
     }
-    const [admin, employee, other] = await Promise.all([login(first.owner), login(first.employees[0]), login(second.owner)])
-    await admin.getByRole('heading', { name: first.name }).waitFor()
-    await other.getByRole('heading', { name: second.name }).waitFor()
-    await employee.getByRole('heading', { name: first.name }).waitFor()
-    await admin.getByRole('button', { name: 'தமிழ்' }).click()
-    await admin.getByText('பணியிடக் கண்ணோட்டம்').waitFor()
-    assert.equal(await employee.getByRole('link', { name: 'Manage staff' }).count(), 0)
-    assert.equal(await admin.getByRole('link', { name: 'பணியாளர்களை நிர்வகி' }).count(), 1)
-    await employee.goto(new URL(`/inbox?c=${first.conversations[0]}`, baseUrl).href)
-    await employee.getByLabel('Simulated message').fill('Synthetic browser reply')
-    await employee.getByRole('button', { name: 'Record message' }).click()
-    await employee.getByText('Synthetic browser reply', { exact: true }).last().waitFor()
-    console.log('PASS simultaneous mobile-number logins, workspace labels, Tamil dashboard, admin controls and inbox reply')
+    if (process.env.TEAMINBOX_BROWSER_CHECK_PERSISTENCE === 'true') {
+      const employee = await login(first.employees[0])
+      await employee.goto(new URL(`/inbox?c=${first.conversations[0]}`, baseUrl).href)
+      await employee.getByText('Synthetic browser reply', { exact: true }).last().waitFor()
+      console.log('PASS previously recorded reply survives app restart')
+    } else {
+      const [admin, employee, other] = await Promise.all([login(first.owner), login(first.employees[0]), login(second.owner)])
+      await admin.getByRole('heading', { name: first.name }).waitFor()
+      await other.getByRole('heading', { name: second.name }).waitFor()
+      await employee.getByRole('heading', { name: first.name }).waitFor()
+      await admin.getByRole('button', { name: 'தமிழ்' }).click()
+      await admin.getByText('பணியிடக் கண்ணோட்டம்').waitFor()
+      assert.equal(await employee.getByRole('link', { name: 'Manage staff' }).count(), 0)
+      assert.equal(await admin.getByRole('link', { name: 'பணியாளர்களை நிர்வகி' }).count(), 1)
+      await employee.goto(new URL(`/inbox?c=${first.conversations[0]}`, baseUrl).href)
+      await employee.getByLabel('Simulated message').fill('Synthetic browser reply')
+      const submitted = employee.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/simulation/messages' &&
+        response.request().method() === 'POST'
+      )
+      await employee.getByRole('button', { name: 'Record message' }).click()
+      const response = await submitted
+      assert.equal(response.status(), 201, await response.text())
+      await employee.locator('p').getByText('Synthetic browser reply', { exact: true }).last().waitFor()
+      console.log('PASS simultaneous mobile-number logins, workspace labels, Tamil dashboard, admin controls and inbox reply')
+    }
   }
 } finally {
   await browser.close()

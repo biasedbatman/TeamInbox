@@ -71,4 +71,4 @@ jobs:
         run: supabase db query --local --file supabase/ci/verify-schema.sql
 
       - name: Verify TeamInbox authorization
-        run: supabase db query --local --file supabase/ci/verify-teaminbox-rls.sql
+        run: docker exec -i supabase_db_wacrm psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/ci/verify-teaminbox-rls.sql

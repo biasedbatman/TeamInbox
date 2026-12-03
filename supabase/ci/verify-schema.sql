@@ -86,6 +86,7 @@ BEGIN
     SELECT 1 FROM pg_policies
     WHERE schemaname = 'storage' AND tablename = 'objects'
       AND cmd IN ('SELECT', 'ALL')
+      AND permissive = 'PERMISSIVE'
       AND (roles && ARRAY['public', 'anon']::name[])
       AND (qual LIKE '%avatars%' OR qual LIKE '%flow-media%' OR qual LIKE '%chat-media%')
   ) THEN

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { checked, demoClient, demoServiceClient, signIn } from './demo-fixtures.mjs'
 
@@ -34,9 +35,11 @@ console.log('PASS simulated replies, sender attribution, direct writes and cross
 
 const service = demoServiceClient()
 const path = `account-${second.accountId}/teaminbox-test-${Date.now()}.txt`
-await checked(service.storage.from('chat-media').upload(path, 'synthetic'))
+const file = Buffer.from('synthetic')
+const metadata = { contentType: 'text/plain' }
+await checked(service.storage.from('chat-media').upload(path, file, metadata))
 try {
-  assert.ok((await owner.storage.from('chat-media').upload(`account-${first.accountId}/test.txt`, 'synthetic')).error)
+  assert.ok((await owner.storage.from('chat-media').upload(`account-${first.accountId}/test.txt`, file, metadata)).error)
   assert.ok((await employee.storage.from('chat-media').download(path)).error)
   assert.ok((await otherOwner.storage.from('chat-media').download(path)).error)
   const publicUrl = service.storage.from('chat-media').getPublicUrl(path).data.publicUrl
@@ -51,11 +54,24 @@ console.log('PASS chat media is disabled and audit rows are protected')
 // Run this section only on disposable fixtures. The same employee
 // session must lose access immediately when workspace membership changes.
 if (process.env.TEAMINBOX_TEST_REVOKE === 'true') {
-  await checked(owner.rpc('remove_account_member', { p_user_id: first.employees[0].id }))
-  assert.deepEqual(await visible(employee), [])
-  assert.equal((await simulate(employee, first.accountId, assigned, false)).error?.code, '42501')
-  assert.equal((await checked(owner.from('messages').select('sender_id').eq('id', reply.id).single())).sender_id, first.employees[0].id)
-  const events = await checked(owner.from('workspace_audit_log').select('action').eq('target_id', first.employees[0].id))
-  assert.ok(events.some(event => event.action === 'member_departed'))
-  console.log('PASS existing authenticated session loses access; history and audit preserved')
+  const employeeId = first.employees[0].id
+  await checked(owner.rpc('remove_account_member', { p_user_id: employeeId }))
+  try {
+    assert.deepEqual(await visible(employee), [])
+    assert.equal((await simulate(employee, first.accountId, assigned, false)).error?.code, '42501')
+    assert.equal((await checked(owner.from('messages').select('sender_id').eq('id', reply.id).single())).sender_id, employeeId)
+    const events = await checked(owner.from('workspace_audit_log').select('action').eq('target_id', employeeId))
+    assert.ok(events.some(event => event.action === 'member_departed'))
+    console.log('PASS existing authenticated session loses access; history and audit preserved')
+  } finally {
+    const tokenHash = randomBytes(32).toString('hex')
+    await checked(owner.from('account_invitations').insert({
+      account_id: first.accountId, token_hash: tokenHash, role: 'agent',
+      created_by_user_id: first.owner.id, expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    }))
+    await checked(employee.rpc('redeem_invitation', { p_token_hash: tokenHash }))
+    await checked(owner.from('conversations').update({ assigned_agent_id: employeeId }).eq('id', assigned))
+  }
+  assert.deepEqual((await visible(employee)).map(row => row.id), [assigned])
+  console.log('PASS fixture membership and assignment restored through an explicit re-invite')
 }
