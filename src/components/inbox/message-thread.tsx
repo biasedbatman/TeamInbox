@@ -1,5 +1,6 @@
 "use client";
 
+import { TwilioComposer } from "./twilio-composer";
 import { SimulationComposer } from "./simulation-composer";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";

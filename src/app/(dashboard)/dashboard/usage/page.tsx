@@ -6,6 +6,7 @@ import { LanguageSwitch } from '@/components/enterprise/form-controls'
 import type { EnterpriseLanguage } from '@/components/enterprise/labels'
 
 type Reading = { used: number; limit: number; sampled_at: string }
+type Messaging = { inbound: number; outbound_attempts: number; provider_accepted: number; delivered: number; uncertain: number }
 type Snapshot = {
   enterprise_count: number; registered_users: number; active_users_30d: number
   database_bytes: number; storage_bytes: number; sampled_at: string
@@ -15,6 +16,7 @@ type Snapshot = {
 
 export default function UsagePage() {
   const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [messaging, setMessaging] = useState<Messaging>()
   const [error, setError] = useState(false)
   const [language, setLanguage] = useState<EnterpriseLanguage>('en')
   const ta = language === 'ta'
@@ -24,6 +26,9 @@ export default function UsagePage() {
       if (!current) return
       if (error) setError(true)
       else setSnapshot(data)
+    })
+    void createClient().rpc('teaminbox_twilio_usage').then(({ data, error }) => {
+      if (current && !error) setMessaging(data)
     })
     return () => { current = false }
   }, [])
@@ -37,7 +42,11 @@ export default function UsagePage() {
     [ta ? 'தரவுத்தள அளவு' : 'Database size', snapshot.database_bytes / 1e6, snapshot.limits.max_database_bytes / 1e6, 'MB'],
     [ta ? 'கோப்பு சேமிப்பு' : 'Storage objects', snapshot.storage_bytes / 1e6, 1000, 'MB'],
     [ta ? 'நிகழ்நேர உச்ச இணைப்புகள்' : 'Realtime peak connections', provider?.realtime_peak?.used, 200, '', provider?.realtime_peak?.sampled_at],
-    [ta ? 'நேரடி WhatsApp செய்திகள்' : 'Live WhatsApp sends', 0, undefined],
+    [ta ? 'WhatsApp வரவு' : 'WhatsApp inbound', messaging?.inbound, undefined],
+    [ta ? 'WhatsApp அனுப்பும் முயற்சிகள்' : 'WhatsApp send attempts', messaging?.outbound_attempts, undefined],
+    [ta ? 'Twilio ஏற்ற செய்திகள்' : 'Twilio accepted messages', messaging?.provider_accepted, undefined],
+    [ta ? 'வழங்கப்பட்ட செய்திகள்' : 'WhatsApp delivered or read', messaging?.delivered, undefined],
+    [ta ? 'உறுதிப்படுத்தப்படாதவை' : 'WhatsApp submission unconfirmed', messaging?.uncertain, undefined],
     ...([['render_hours', 'Render hours', 'Render மணிநேரம்'], ['render_build_minutes', 'Render build minutes', 'Render கட்டுமான நிமிடங்கள்'],
       ['render_bandwidth_gb', 'Render bandwidth (GB)', 'Render அலைவரிசை (GB)'], ['supabase_egress_gb', 'Supabase egress (GB)', 'Supabase தரவு வெளியேற்றம் (GB)'],
       ['supabase_edge_invocations', 'Supabase Edge invocations', 'Supabase Edge அழைப்புகள்']
@@ -53,7 +62,7 @@ export default function UsagePage() {
     {error && <p role="status">{ta ? 'செயல்பாட்டு நிர்வாகி அணுகல் தேவை.' : 'Platform operator access required.'}</p>}
     {!error && !snapshot && <p role="status">{ta ? 'ஏற்றப்படுகிறது…' : 'Loading…'}</p>}
     {snapshot && <>
-      <p>{ta ? 'மாதிரிப் பயன்பாடு · நேரடி வழங்குநர் செயல்படவில்லை' : 'Simulation · live messaging provider disabled'}</p>
+      <p>{ta ? 'மாதிரிப் பயன்பாடு தனியாகக் கிடைக்கும்' : 'Simulation remains available separately'}</p>
       {snapshot.limits.provider_paused && <p role="alert">{ta ? 'புதிய பதிவுகள் இடைநிறுத்தப்பட்டுள்ளன.' : 'New provisioning is paused.'}</p>}
       <dl className="divide-y rounded-lg border px-4">
         {readings.map(([label, used, limit, unit, sampled]) => {

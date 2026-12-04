@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
+import { TwilioSettings } from '@/components/enterprise/twilio-settings'
 import { Field, LanguageSwitch, actionClass } from '@/components/enterprise/form-controls'
 import { enterpriseLabels, type EnterpriseLanguage } from '@/components/enterprise/labels'
 import { useAuth } from '@/hooks/use-auth'
@@ -110,6 +111,7 @@ export default function EnterprisePage() {
     </nav>
     {notice && <p role="status">{t[notice]}</p>}
     {!current ? <p>{t.loading}</p> : <>
+      <TwilioSettings key={accountId} language={language} />
       <form key={current.phone} onSubmit={saveNumber} className="grid gap-3 rounded-lg border p-4">
         <Field label={t.number} name="phone" type="tel" defaultValue={current.phone} />
         {current.phone && <p className="text-sm">{t.numberStatus}</p>}

@@ -22,7 +22,11 @@ function accountScopedTables(): Set<string> {
   const tableName = /(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table)\s+(?:public\.)?(\w+)/i;
   for (const { sql } of migrations) {
     for (const statement of sql.split(";")) {
-      if (!accountForeignKey.test(statement)) continue;
+      const constraint = statement.match(accountForeignKey);
+      if (!constraint) continue;
+      // A restrictive FK rejects deletion of the old account itself.
+      const afterConstraint = statement.slice((constraint.index ?? 0) + constraint[0].length);
+      if (/^\s+on\s+delete\s+restrict\b/i.test(afterConstraint)) continue;
       const match = statement.match(tableName);
       if (match) tables.add(match[1].toLowerCase());
     }
