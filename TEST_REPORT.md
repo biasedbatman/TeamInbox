@@ -1,5 +1,15 @@
 # TeamInbox test report
 
+## Hosted sponsor demo checklist
+
+- [x] Render Free shows the TeamInbox service live. Its environment lists only the six demo variables and has no linked environment groups. Simulation mode was explicitly saved during deployment.
+- [x] The dedicated Supabase database contains Marina Books and Kaveri Studio. All 12 logins, per-employee conversation assignments, simulated replies, tenant isolation and audit access were verified against hosted Supabase.
+- [x] An existing employee session lost access immediately after removal. An explicit re-invite restored the test employee. A fresh session after a Render restart saw the same conversations, messages and audit history.
+- [x] Reviewed all 25 original advisor warnings. Applied migration 065 and rechecked the database and hosted API. Eleven warnings and two informational findings remain documented in [SECURITY.md](SECURITY.md).
+- [ ] Hosted browser sign-in, English/Tamil interface, desktop/mobile layout and end-to-end reply flow. The saved browser permission blocks `teaminbox.onrender.com`. Earlier local browser checks passed at mobile, tablet and desktop widths.
+
+Before production, complete the hosted browser checks, verify the remaining privileged RPCs during a security review, and define production sign-in and account recovery, backup and restore, operational monitoring and alerting, supported messaging provider onboarding, and remaining CRM localization.
+
 ## Milestone 2 local acceptance
 
 Tested 4 December 2026 on Windows with a dedicated Supabase CLI 2.113.0 stack, PostgreSQL 17 and Chrome through Playwright.

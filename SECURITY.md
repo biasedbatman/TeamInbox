@@ -21,4 +21,15 @@ Keep service-role credentials server-side. Configure the site URL and invitation
 
 The dedicated local stack passed SQL and API authorization checks, including an existing authenticated session after an employee's removal. Removal revoked access to the old workspace and preserved the historical reply. The operator restored the disposable fixture by invitation after verifying revocation. [Test evidence](TEST_REPORT.md)
 
-Local Supabase Security Advisor initially reported four mutable utility function search paths and the upstream `vector` extension in `public`. Migration 064 fixes the four search paths. The extension warning remains in the inherited AI schema. The hosted project's advisor results, auth settings and inherited media policies still need review before public availability.
+Local Supabase Security Advisor initially reported four mutable utility function search paths and the upstream `vector` extension in `public`. Migration 064 fixed the four search paths. Migration 065 addresses the extension placement as part of the hosted review below.
+
+## Hosted demo advisor review
+
+On 4 December 2026, the dedicated TeamInbox project reported 25 warnings and two informational findings. Migration 065 cleared 14 warnings. A before-and-after comparison confirmed preservation of user, workspace, conversation, message and audit IDs.
+
+- Removed direct anonymous and employee execution grants from `handle_new_user`, `notify_conversation_assigned`, `broadcast_recipient_aggregate_trigger`, and the hosted `rls_auto_enable` event trigger. They continue to run through their database triggers.
+- Removed anonymous execution of `touch_presence` and employee execution of both broadcast lease functions and both flow graph replacement functions. The hosted demo disables broadcasts and flows. Logged-in users retain caller-scoped presence.
+- Moved `vector` to `extensions` and updated the inherited semantic search function's search path.
+- Kept ten warnings for intentional RPC access. `is_account_member` supports RLS and checks the current caller's membership. `peek_invitation` supports signed-out invitation previews using a token hash and expiry checks. Each accounts for one anonymous and one authenticated warning. Six authenticated-only functions are needed for simulated messaging, invitation redemption, member removal, role changes, presence and ownership transfer. These functions enforce caller identity and workflow-specific authorization. Review the public invitation preview and privileged RPC interfaces before production.
+- Kept the leaked-password warning on Free. Public registration and anonymous sign-in are disabled. The synthetic demo accounts use individually generated random passwords. Leaked-password screening requires Pro or above. [Supabase password security](https://supabase.com/docs/guides/auth/password-security)
+- Kept the two informational findings for `automation_pending_executions` and `pending_message_statuses`. RLS is enabled with no public policy because these are server-only queues.
