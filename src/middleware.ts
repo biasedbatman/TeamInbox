@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function middleware(request: NextRequest) {
   if (process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true') {
     const { pathname } = request.nextUrl
-    if (/^\/api\/(?:whatsapp|ai|automations|flows|v1)(?:\/|$)/.test(pathname)) {
+    const nativeMetaSetup = pathname === '/api/whatsapp/config' || pathname === '/api/whatsapp/webhook'
+    if (!nativeMetaSetup && /^\/api\/(?:whatsapp|ai|automations|flows|v1)(?:\/|$)/.test(pathname)) {
       return NextResponse.json({ error: 'Integration unavailable in simulation mode' }, { status: 404 })
     }
     if (/^\/(?:broadcasts|automations|flows|agents)(?:\/|$)/.test(pathname)) {

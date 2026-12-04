@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createHmac } from 'node:crypto'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Shared, hoisted state the module mocks close over. Reset per test.
 const h = vi.hoisted(() => ({
@@ -70,6 +71,7 @@ vi.mock('@supabase/supabase-js', () => ({
                       account_id: 'acc-1',
                       user_id: 'user-1',
                       access_token: 'enc',
+                      waba_id: 'test-waba',
                       mirror_inbound_media: h.state.mirrorInboundMedia,
                     },
                   ],
@@ -252,8 +254,22 @@ vi.mock('@/lib/contacts/dedupe', () => ({
   isUniqueViolation: () => false,
 }))
 
-vi.mock('@/lib/whatsapp/webhook-signature', () => ({
-  verifyMetaWebhookSignature: () => true,
+vi.mock('@/lib/whatsapp/webhook-signature', async importOriginal => {
+  const originals = await importOriginal<typeof import('@/lib/whatsapp/webhook-signature')>()
+  return {
+    ...originals,
+    verifyMetaWebhookSignature: (body: string, signature: string | null) =>
+      process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true'
+        ? originals.verifyMetaWebhookSignature(body, signature)
+        : true,
+  }
+})
+vi.mock('@/lib/whatsapp/teaminbox-meta-test', () => ({
+  isMetaTestPreview: () => process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true',
+  previewMetaStoresReady: () => true,
+  getMetaTestApproval: async () => ({
+    data: { phone_number_id: 'pn-1', waba_id: 'test-waba', recipient: '15551230000' },
+  }),
 }))
 vi.mock('@/lib/whatsapp/template-webhook', () => ({
   isTemplateWebhookField: (field: string) =>
@@ -1227,5 +1243,53 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+describe('TeamInbox native Meta test callbacks', () => {
+  const secret = 'a'.repeat(32)
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_TEAMINBOX_SIMULATION', 'true')
+    vi.stubEnv('META_APP_SECRET', secret)
+  })
+
+  function payload(waba = 'test-waba', sender = TEXT_MESSAGE.from) {
+    return JSON.stringify({ entry: [{ id: waba, changes: [{
+      field: 'messages',
+      value: { metadata: { phone_number_id: 'pn-1' },
+        contacts: LEGACY_CONTACTS, messages: [{ ...TEXT_MESSAGE, from: sender }] },
+    }] }] })
+  }
+
+  function callback(body: string, signedBody?: string) {
+    const headers: Record<string, string> = signedBody === undefined ? {} : {
+      'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(signedBody).digest('hex'),
+    }
+    return POST(new Request('http://localhost/api/whatsapp/webhook', { method: 'POST', headers, body }))
+  }
+
+  it('rejects unsigned and altered payloads before persisting them', async () => {
+    for (const signed of [undefined, payload('foreign-waba')]) {
+      const response = await callback(payload(), signed) as unknown as { init: { status: number } }
+      expect(response.init.status).toBe(401)
+    }
+    expect(h.state.upsertCalls).toHaveLength(0)
+  })
+
+  it('persists only the approved sender and WABA, without automation or public webhook fan-out', async () => {
+    const foreign = payload('foreign-waba')
+    await callback(foreign, foreign)
+    const outsider = payload('test-waba', '15551230001')
+    await callback(outsider, outsider)
+    expect(h.state.upsertCalls).toHaveLength(0)
+    const valid = payload()
+    await callback(valid, valid)
+    expect(h.state.upsertCalls).toHaveLength(1)
+    expect(h.state.afterCallbacks).toHaveLength(0)
+    expect(h.runAutomationsForTrigger).not.toHaveBeenCalled()
+    expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+    expect(h.dispatchWebhookEvent).not.toHaveBeenCalled()
   })
 })

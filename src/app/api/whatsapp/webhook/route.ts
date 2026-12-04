@@ -1,3 +1,4 @@
+import { getMetaTestApproval, isMetaTestPreview, previewMetaStoresReady } from '@/lib/whatsapp/teaminbox-meta-test'
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
@@ -172,10 +173,14 @@ export async function GET(request: Request) {
       )
     }
 
+    if (isMetaTestPreview() && !previewMetaStoresReady()) {
+      return NextResponse.json({ error: 'Webhook setup unavailable' }, { status: 503 })
+    }
+
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
-      .select('id, verify_token')
+      .select('id, verify_token, account_id, phone_number_id, waba_id')
 
     if (configError || !configs) {
       console.error('Error fetching configs for verification:', configError)
@@ -192,6 +197,10 @@ export async function GET(request: Request) {
     let matchedConfig: any = null
     for (const config of configs) {
       if (!config.verify_token) continue
+      if (isMetaTestPreview()) {
+        const { data: approval } = await getMetaTestApproval(config.account_id)
+        if (!approval || approval.phone_number_id !== config.phone_number_id || approval.waba_id !== config.waba_id) continue
+      }
       try {
         if (verifyTokenMatches(decrypt(config.verify_token), verifyToken)) {
           matchedConfig = config
@@ -250,7 +259,9 @@ export async function POST(request: Request) {
   }
   const signature = request.headers.get('x-hub-signature-256')
 
-  if (!verifyMetaWebhookSignature(rawBody, signature)) {
+  const preview = isMetaTestPreview()
+  const singlePreviewSecret = !preview || /^[a-f0-9]{32}$/i.test(process.env.META_APP_SECRET ?? '')
+  if (!singlePreviewSecret || !verifyMetaWebhookSignature(rawBody, signature)) {
     // 401 (not 200) — we want Meta's delivery dashboard to show failures
     // loudly if a misconfiguration causes signatures to stop matching,
     // rather than silently eating events.
@@ -263,6 +274,16 @@ export async function POST(request: Request) {
     body = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  if (preview) {
+    if (!previewMetaStoresReady()) return NextResponse.json({ error: 'Webhook setup unavailable' }, { status: 503 })
+    try {
+      await processWebhook(body)
+      return NextResponse.json({ status: 'received' })
+    } catch {
+      return NextResponse.json({ error: 'Could not process test callback' }, { status: 503 })
+    }
   }
 
   // Process AFTER the response so we ack Meta within their ~20s timeout
@@ -318,10 +339,13 @@ function metaTimestampToIso(timestamp: string): string | null {
 }
 
 async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
-  if (!body.entry) return
+  if (!Array.isArray(body.entry)) return
+  const preview = isMetaTestPreview()
 
   for (const entry of body.entry) {
+    if (!Array.isArray(entry?.changes)) continue
     for (const change of entry.changes) {
+      if (preview && change?.field !== 'messages') continue
       // Template-lifecycle events (status / quality / components
       // updates from Meta) come in on a different change.field and
       // have a different value shape — route them through the
@@ -345,7 +369,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       const value = change.value
 
       // Handle status updates
-      if (value.statuses) {
+      if (!value || !value.metadata) continue
+      if (!preview && value.statuses) {
         const statusAccountId = await resolveAccountForPhoneNumber(
           value.metadata?.phone_number_id
         )
@@ -396,11 +421,15 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       const config = configRows[0]
 
+      const approval = preview ? (await getMetaTestApproval(config.account_id)).data : null
+      if (preview && (!approval || approval.phone_number_id !== phoneNumberId ||
+        approval.waba_id !== entry.id || config.waba_id !== entry.id)) continue
       const decryptedAccessToken = decrypt(config.access_token)
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
-        const contact = value.contacts[i] || value.contacts[0]
+        if (preview && (message.type !== 'text' || message.from !== approval?.recipient)) continue
+        const contact = preview ? value.contacts.find(item => item.wa_id === approval?.recipient) : value.contacts[i] || value.contacts[0]
 
         await processMessage(
           message,
@@ -416,7 +445,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false
+          !preview && config.mirror_inbound_media !== false
         )
       }
     }
@@ -641,7 +670,7 @@ async function processMessage(
   // the reaction short-circuit below — so a conversation first opened by
   // a reaction still fires the event, and a subscriber always sees the
   // thread open before its first message.received.
-  if (convResult.created) {
+  if (convResult.created && !isMetaTestPreview()) {
     await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
       conversation_id: conversation.id,
       contact_id: contactRecord.id,
@@ -802,6 +831,8 @@ async function processMessage(
   // update above so the write can be gated on the row's CURRENT status in
   // SQL — see the helper for why that matters.
   await reopenClosedConversation(supabaseAdmin(), conversation)
+
+  if (isMetaTestPreview()) return
 
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate

@@ -76,6 +76,8 @@ export function WhatsAppConfig() {
     canEditSettings,
   } = useAuth();
 
+  const preview = process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true';
+  const [setupError, setSetupError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -149,11 +151,21 @@ export function WhatsAppConfig() {
       // account sees the same saved configuration. UNIQUE(account_id)
       // on the table guarantees the .maybeSingle() return type
       // remains accurate.
-      const { data, error } = await supabase
-        .from('whatsapp_config')
-        .select('*')
-        .eq('account_id', acctId)
-        .maybeSingle();
+      setSetupError('');
+      let data;
+      let error;
+      if (preview) {
+        const response = await fetch('/api/whatsapp/config?metadata');
+        const payload = await response.json();
+        if (!response.ok) {
+          setConfig(null);
+          setSetupError(payload.error ?? 'Meta test setup unavailable');
+          return;
+        }
+        data = payload.configuration;
+      } else {
+        ({ data, error } = await supabase.from('whatsapp_config').select('*').eq('account_id', acctId).maybeSingle());
+      }
 
       if (error) {
         console.error('Failed to load config row:', error);
@@ -224,7 +236,7 @@ export function WhatsAppConfig() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, t]);
+  }, [supabase, t, preview]);
 
   useEffect(() => {
     // Need both the auth session (`!authLoading`) AND the profile
@@ -348,7 +360,9 @@ export function WhatsAppConfig() {
       //                         failed; UI shows the specific error
       //                         and a retry path. registration_error
       //                         is human-readable from Meta.
-      if (data.registered === false && data.registration_error) {
+      if (data.staging) {
+        toast.success('Test credentials staged. Complete webhook setup in Meta.');
+      } else if (data.registered === false && data.registration_error) {
         setSaveFailure({
           message: t('savedButRegistrationFailed', { error: data.registration_error }),
           meta: data.meta ?? null,
@@ -503,6 +517,8 @@ export function WhatsAppConfig() {
       </section>
     );
   }
+
+  if (setupError) return <p role="status" className="rounded-md border p-4 text-sm">{setupError}</p>;
 
   const showResetBanner = resetReason === 'token_corrupted';
 
@@ -908,7 +924,7 @@ export function WhatsAppConfig() {
                 <Switch
                   checked={mirrorMedia}
                   onCheckedChange={handleToggleMirrorMedia}
-                  disabled={savingMirror || !canEditSettings}
+                  disabled={preview || savingMirror || !canEditSettings}
                   aria-label={t('mirrorInbound')}
                 />
               </div>

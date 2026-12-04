@@ -143,6 +143,15 @@ export async function verifyPhoneNumber(
   return response.json()
 }
 
+export async function verifyWabaActive(wabaId: string, accessToken: string): Promise<boolean> {
+  const response = await fetch(META_API_BASE + '/' + wabaId + '?fields=status', {
+    headers: { Authorization: 'Bearer ' + accessToken },
+  })
+  if (!response.ok) await throwMetaError(response, 'Could not read WhatsApp account status')
+  const { status } = await response.json()
+  return status === 'ACTIVE'
+}
+
 export async function getPhoneNumberHealth(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneHealth> {

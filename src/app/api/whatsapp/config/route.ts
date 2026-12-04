@@ -1,3 +1,4 @@
+import { getMetaTestApproval, isMetaTestPreview, previewMetaStoresReady } from '@/lib/whatsapp/teaminbox-meta-test'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
@@ -13,6 +14,7 @@ import {
   registerPhoneNumber,
   subscribeWabaToApp,
   verifyPhoneNumber,
+  verifyWabaActive,
 } from '@/lib/whatsapp/meta-api'
 import {
   explainMetaError,
@@ -106,7 +108,8 @@ function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext)
  *   { connected: false, reason: 'meta_api_error',   message: '...',
  *     meta: { code, subcode, fbtrace_id, step, field, message } }
  */
-export async function GET() {
+export async function GET(request?: Request) {
+  if (isMetaTestPreview()) return previewConfig(request)
   try {
     const supabase = await createClient()
 
@@ -255,15 +258,56 @@ export async function GET() {
  * text, `meta` is what to quote to Meta support. 400 = fix it on the
  * form (token / ids / PIN), 502 = Meta has to change something.
  */
+async function previewConfig(request?: Request) {
+  try {
+    const { accountId, supabase } = await requireRole('admin')
+    const { data: allowed, error } = await supabase.rpc('teaminbox_can_configure_meta')
+    if (error || !allowed) return NextResponse.json({ error: 'Meta test setup requires workspace approval' }, { status: 403 })
+    if (!previewMetaStoresReady()) return NextResponse.json({ error: 'Meta test setup is awaiting server credentials' }, { status: 503 })
+    const { data: row, error: readError } = await supabaseAdmin().from('whatsapp_config')
+      .select('id,phone_number_id,waba_id,registered_at,last_registration_error,mirror_inbound_media,verify_token')
+      .eq('account_id', accountId).maybeSingle()
+    if (readError) return NextResponse.json({ error: 'Could not read Meta setup' }, { status: 503 })
+    if (request && new URL(request.url).searchParams.has('metadata')) {
+      const configuration = row && {
+        id: row.id, phone_number_id: row.phone_number_id, waba_id: row.waba_id,
+        registered_at: row.registered_at, last_registration_error: row.last_registration_error,
+        mirror_inbound_media: row.mirror_inbound_media, verify_token: Boolean(row.verify_token),
+      }
+      return NextResponse.json({ configuration })
+    }
+    return NextResponse.json({ connected: false, reason: 'test_preview',
+      message: row ? 'Credentials staged. Complete Meta webhook setup before live testing.' : 'No Meta credentials have been staged.' })
+  } catch (error) {
+    return toErrorResponse(error)
+  }
+}
+
 export async function POST(request: Request) {
   try {
-    const { supabase, accountId, userId } = await requireRole('admin')
+    const { supabase: session, accountId, userId } = await requireRole('admin')
+    const preview = isMetaTestPreview()
+    const supabase = preview && previewMetaStoresReady() ? supabaseAdmin() : session
 
     const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
     const { phone_number_id, waba_id, access_token, verify_token, pin } = body
+
+    if (preview) {
+      const { data: authorized } = await session.rpc('teaminbox_can_configure_meta')
+      if (!authorized) return NextResponse.json({ error: 'Meta test setup requires workspace approval' }, { status: 403 })
+      if (!previewMetaStoresReady()) return NextResponse.json({ error: 'Meta test setup is awaiting server credentials' }, { status: 503 })
+      const { data: approved } = await getMetaTestApproval(accountId)
+      if (!approved || approved.phone_number_id !== phone_number_id || approved.waba_id !== waba_id) {
+        return NextResponse.json({ error: 'Use the approved test Phone Number ID and WABA ID' }, { status: 403 })
+      }
+      if (typeof access_token !== 'string' || access_token.length > 4096 ||
+          (verify_token != null && (typeof verify_token !== 'string' || verify_token.length < 32 || verify_token.length > 128)) || pin) {
+        return NextResponse.json({ error: 'Use a test token and a verification token of 32–128 characters. Leave the PIN blank.' }, { status: 400 })
+      }
+    }
 
     if (!access_token || !phone_number_id) {
       return NextResponse.json(
@@ -339,6 +383,16 @@ export async function POST(request: Request) {
       )
     }
 
+    if (preview) {
+      try {
+        if (!await verifyWabaActive(waba_id, access_token)) {
+          return NextResponse.json({ error: 'Meta does not report this WhatsApp account as active' }, { status: 409 })
+        }
+      } catch (err) {
+        return metaFailure(err, 'waba_phone_numbers', metaCtx)
+      }
+    }
+
     // Verify credentials with Meta BEFORE saving
     let phoneInfo
     try {
@@ -395,6 +449,10 @@ export async function POST(request: Request) {
       .eq('account_id', accountId)
       .maybeSingle()
 
+    if (preview && !verify_token && !existing?.verify_token) {
+      return NextResponse.json({ error: 'Enter a webhook verification token of at least 32 characters' }, { status: 400 })
+    }
+
     // Encrypt sensitive tokens before storing
     let encryptedAccessToken: string
     let encryptedVerifyToken: string | null
@@ -435,7 +493,7 @@ export async function POST(request: Request) {
     // is not a failure, just an incomplete-but-valid save.
     let registrationSkipped = false
 
-    const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
+    const needsRegistration = !preview && (!sameNumber || (typeof pin === 'string' && pin.length > 0))
     if (needsRegistration) {
       if (!pin) {
         // No PIN provided. Meta TEST numbers (Developer Console) are
@@ -501,8 +559,9 @@ export async function POST(request: Request) {
       waba_id: waba_id || null,
       access_token: encryptedAccessToken,
       verify_token: encryptedVerifyToken,
-      status: registrationError ? 'disconnected' : 'connected',
-      connected_at: registrationError ? null : new Date().toISOString(),
+      status: preview || registrationError ? 'disconnected' : 'connected',
+      ...(preview ? { mirror_inbound_media: false } : {}),
+      connected_at: preview || registrationError ? null : new Date().toISOString(),
       registered_at: registrationError ? null : registeredAt,
       subscribed_apps_at: subscribedAppsAt ?? null,
       last_registration_error: registrationError,

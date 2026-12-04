@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 let callerRole = 'admin'
 let signedIn = true
+let previewApproved = false
 
 const configInserts: Record<string, unknown>[] = []
 const configUpdates: Record<string, unknown>[] = []
@@ -69,6 +70,7 @@ function makeSupabaseMock() {
       ),
     },
     from: vi.fn((table: string) => builder(table)),
+    rpc: vi.fn(async () => ({ data: previewApproved, error: null })),
   }
 }
 
@@ -98,6 +100,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 }))
 
 const meta = vi.hoisted(() => ({
+  verifyWabaActive: vi.fn(async () => true),
   verifyPhoneNumber: vi.fn(async () => ({ id: '111222333', display_phone_number: '+1 555 0100' })),
   listWabaPhoneNumbers: vi.fn(async () => [{ id: '111222333' }]),
   registerPhoneNumber: vi.fn(async () => ({ success: true })),
@@ -105,6 +108,12 @@ const meta = vi.hoisted(() => ({
   getSubscribedApps: vi.fn(async () => []),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => meta)
+
+vi.mock('@/lib/whatsapp/teaminbox-meta-test', () => ({
+  isMetaTestPreview: () => process.env.NEXT_PUBLIC_TEAMINBOX_SIMULATION === 'true',
+  previewMetaStoresReady: () => true,
+  getMetaTestApproval: async () => ({ data: { phone_number_id: '111222333', waba_id: '444555666' } }),
+}))
 
 import { DELETE, GET, POST } from './route'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
@@ -139,6 +148,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   callerRole = 'admin'
   signedIn = true
+  previewApproved = false
   storedConfig = null
   configInserts.length = 0
   configUpdates.length = 0
@@ -264,5 +274,34 @@ describe('GET /api/whatsapp/config', () => {
     expect(body.connected).toBe(true)
     expect(JSON.stringify(body)).not.toContain('plaintext-token')
     expect(JSON.stringify(body)).not.toContain('enc-token')
+  })
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+describe('TeamInbox Meta test staging', () => {
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_TEAMINBOX_SIMULATION', 'true'))
+
+  it('rejects administrators without platform approval before reaching Meta', async () => {
+    const response = await saveConfig({ pin: null })
+    expect(response.status).toBe(403)
+    expect(meta.verifyWabaActive).not.toHaveBeenCalled()
+  })
+
+  it('rejects a foreign WABA before reaching Meta', async () => {
+    previewApproved = true
+    const response = await saveConfig({ waba_id: '999999', pin: null })
+    expect(response.status).toBe(403)
+    expect(meta.verifyWabaActive).not.toHaveBeenCalled()
+  })
+
+  it('rejects an inactive WABA without registering or subscribing', async () => {
+    previewApproved = true
+    meta.verifyWabaActive.mockResolvedValueOnce(false)
+    const response = await saveConfig({ pin: null })
+    expect(response.status).toBe(409)
+    expect(meta.verifyPhoneNumber).not.toHaveBeenCalled()
+    expect(meta.registerPhoneNumber).not.toHaveBeenCalled()
+    expect(meta.subscribeWabaToApp).not.toHaveBeenCalled()
   })
 })
