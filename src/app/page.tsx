@@ -53,7 +53,7 @@ export default async function RootPage({
         <section className="mt-6 rounded-[2rem] bg-[#16382e] px-7 py-16 text-[#f6f8ec] sm:px-14 sm:py-24 lg:px-20">
           <h1 className="max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl lg:text-7xl">{t.title}</h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#d1e3d7]">{t.description}</p>
-          <Link href="/signup" className="mt-9 inline-flex items-center gap-3 rounded-xl bg-[#e1f4a5] px-5 py-3.5 font-semibold text-[#172b24] hover:bg-[#eef9cd]">
+          <Link href="/register" className="mt-9 inline-flex items-center gap-3 rounded-xl bg-[#e1f4a5] px-5 py-3.5 font-semibold text-[#172b24] hover:bg-[#eef9cd]">
             {t.signup}
             <ArrowUpRight size={18} aria-hidden="true" />
           </Link>

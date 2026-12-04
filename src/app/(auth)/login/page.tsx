@@ -5,7 +5,7 @@ import { demoLoginEmail } from "@/lib/auth/demo-login";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,7 @@ export default function LoginPage() {
 
 function LoginPageInner() {
   const searchParams = useSearchParams();
+  const locale = useLocale();
   // Forwarded from `/join/<token>` when the visitor already has an
   // account. After a successful sign-in we send them to the join
   // page to accept rather than to /dashboard.
@@ -127,7 +128,7 @@ function LoginPageInner() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-muted-foreground">
-                {demo ? "Demo phone number or email" : t('emailLabel')}
+                {demo ? (locale === "ta" ? "சரிபார்க்கப்படாத கைபேசி எண் அல்லது மின்னஞ்சல்" : "Unverified mobile number or email") : t('emailLabel')}
               </Label>
               <Input
                 id="email"
@@ -178,7 +179,7 @@ function LoginPageInner() {
               href={
                 inviteToken
                   ? `/signup?invite=${encodeURIComponent(inviteToken)}`
-                  : "/signup"
+                  : demo ? "/register" : "/signup"
               }
               className="text-primary hover:text-primary/80"
             >

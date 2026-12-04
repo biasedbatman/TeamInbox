@@ -7,7 +7,8 @@ import { createClient } from '@/lib/supabase/client'
 
 const labels = {
   en: {
-    dashboard: 'Workspace overview', number: 'Simulated business number',
+    dashboard: 'Workspace overview', number: 'Simulated business number · disconnected',
+    enterprise_registered: 'Enterprise registered', employee_provisioned: 'Employee created', employee_suspended: 'Employee suspended', employee_restored: 'Employee restored',
     inbox: 'Open inbox', staff: 'Manage staff', audit: 'Workspace audit log',
     noEvents: 'No workspace changes yet.', loading: 'Loading workspace…',
     failure: 'Workspace information is unavailable.', conversations: 'Accessible conversations',
@@ -16,6 +17,7 @@ const labels = {
   },
   ta: {
     dashboard: 'பணியிடக் கண்ணோட்டம்', number: 'மாதிரி வணிகத் தொலைபேசி எண்',
+    enterprise_registered: 'நிறுவனம் பதிவு செய்யப்பட்டது', employee_provisioned: 'பணியாளர் உருவாக்கப்பட்டார்', employee_suspended: 'பணியாளர் இடைநிறுத்தப்பட்டார்', employee_restored: 'பணியாளர் மீட்டமைக்கப்பட்டார்',
     inbox: 'செய்திப்பெட்டியைத் திற', staff: 'பணியாளர்களை நிர்வகி', audit: 'பணியிடத் தணிக்கைப் பதிவு',
     noEvents: 'இதுவரை பணியிட மாற்றங்கள் இல்லை.', loading: 'பணியிடம் ஏற்றப்படுகிறது…',
     failure: 'பணியிடத் தகவல் கிடைக்கவில்லை.', conversations: 'அணுகக்கூடிய உரையாடல்கள்',
@@ -74,7 +76,7 @@ export function DemoOverview() {
       </header>
       <nav className="flex flex-wrap gap-3">
         <Link href="/inbox" className="rounded-md bg-primary px-4 py-2 text-primary-foreground">{t.inbox}</Link>
-        {canManageMembers && <Link href="/settings?tab=members" className="rounded-md border px-4 py-2">{t.staff}</Link>}
+        {canManageMembers && <Link href="/dashboard/enterprise" className="rounded-md border px-4 py-2">{t.staff}</Link>}
       </nav>
       {overview === undefined && <p role="status">{t.loading}</p>}
       {overview === null && <p role="alert">{t.failure}</p>}
