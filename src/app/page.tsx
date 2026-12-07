@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PublicFooter } from '@/components/public-information'
 import { ArrowUpRight, Inbox, MessagesSquare, UsersRound } from 'lucide-react'
 
 const copy = {
@@ -67,6 +68,7 @@ export default async function RootPage({
           ))}
         </ul>
       </main>
+      <PublicFooter />
     </div>
   )
 }
