@@ -27,15 +27,11 @@ export function PublicInformation({ title, children }: { title: string; children
 }
 
 export function OperatorContact() {
-  const name = process.env.TEAMINBOX_PUBLIC_OPERATOR_NAME
-  const email = process.env.TEAMINBOX_PUBLIC_CONTACT_EMAIL
-  const address = process.env.TEAMINBOX_PUBLIC_BUSINESS_ADDRESS
-  if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return <p>Operator and private support contact details are awaiting confirmation. These pages are preparation drafts and must not be submitted to Meta until those details are confirmed.</p>
-  }
   return <address className="space-y-2 not-italic">
-    <p>Operator: {name}</p>
-    {address && <p>{address}</p>}
-    <p>Support, privacy and deletion requests: <a href={`mailto:${email}`}>{email}</a></p>
+    <p>Operator: Hatim Maula, sole proprietor trading as TeamInbox.</p>
+    <p>Registered enterprise name: TEAMINBOX</p>
+    <p>Udyam Registration: UDYAM-TN-02-0532778</p>
+    <p>Public business location: Chennai, Tamil Nadu, India.</p>
+    <p>Support, privacy and deletion requests: <a href="mailto:hatimmaula@gmail.com">hatimmaula@gmail.com</a></p>
   </address>
 }

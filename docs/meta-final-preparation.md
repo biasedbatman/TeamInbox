@@ -6,17 +6,17 @@ Scope: existing app `1467780618084445`, WABA `1704049324755720`, phone `14896777
 
 Routes: `/privacy`, `/terms`, `/data-deletion`, `/business`.
 
-Before deployment, the operator must confirm the legal operator name and a public support/privacy email. Meta's Business Info currently shows no legal name/address/phone/website and locks editing while review is pending. A profile name or private profile email is not a substitute for confirmed public business information.
+The operator confirmed these public details on 7 December 2026. All four pages display the same shared contact block:
 
-Set the following **public information**, without replacing any existing credential:
+- Hatim Maula, sole proprietor trading as TeamInbox
+- Registered enterprise name: TEAMINBOX
+- Udyam Registration: UDYAM-TN-02-0532778
+- Support/privacy/deletion email: hatimmaula@gmail.com
+- Public business location: Chennai, Tamil Nadu, India
 
-```
-TEAMINBOX_PUBLIC_OPERATOR_NAME=<confirmed legal operator name>
-TEAMINBOX_PUBLIC_CONTACT_EMAIL=<confirmed public support/privacy email>
-TEAMINBOX_PUBLIC_BUSINESS_ADDRESS=<confirmed public address, if applicable>
-```
+Do not publish a residential street address, personal phone number, PAN or Aadhaar. Do not infer an address from Meta or other account data. Any requirement for a complete address must be flagged for the operator's approval before publication.
 
-Without the required name/email, pages explicitly identify themselves as preparation drafts. Do not submit draft URLs to Meta. Verify disclosures against current hosted provider settings; source inspection cannot establish runtime flags or database contents. Keep `NEXT_PUBLIC_TEAMINBOX_SIMULATION=true` and rebuild with that existing mode. No database migration, seed, credential rotation or data reset is needed for these pages.
+Public identity details are included in source with explicit operator authorization; no new environment configuration is needed. Verify operational disclosures against current hosted provider settings; source inspection cannot establish runtime flags or database contents. Keep `NEXT_PUBLIC_TEAMINBOX_SIMULATION=true` and rebuild with that existing mode. No database migration, seed, credential rotation or data reset is needed for these pages.
 
 Deploy only the existing Render service on its existing free plan. Verify all four URLs anonymously return 200 and show the confirmed identity/contact. Then populate only these Meta Basic settings:
 
