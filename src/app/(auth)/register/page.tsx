@@ -4,76 +4,76 @@ import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
 import { demoLoginEmail } from '@/lib/auth/demo-login'
 import { createClient } from '@/lib/supabase/client'
-import { onboard, type OnboardingResult } from '@/lib/supabase/onboarding'
 import { actionClass, Field, LanguageSwitch } from '@/components/enterprise/form-controls'
 import { enterpriseLabels, type EnterpriseLanguage } from '@/components/enterprise/labels'
 
+type Stage = 'loading' | 'email' | 'details' | 'pending' | 'approved' | 'declined'
+
 export default function RegisterEnterprise() {
   const [language, setLanguage] = useState<EnterpriseLanguage>('en')
-  const [hasInvite, setHasInvite] = useState(false)
-  const [requestSent, setRequestSent] = useState(false)
-  const [intakeBusy, setIntakeBusy] = useState(false)
+  const [stage, setStage] = useState<Stage>('loading')
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<OnboardingResult>()
+  const [message, setMessage] = useState('')
   const t = enterpriseLabels[language]
+  const tamil = language === 'ta'
 
   useEffect(() => {
-    const sync = () => setHasInvite(new URLSearchParams(window.location.hash.slice(1)).has('invite'))
-    window.addEventListener('hashchange', sync)
-    sync()
-    return () => window.removeEventListener('hashchange', sync)
+    let active = true
+    void createClient().rpc('teaminbox_registration_status').then(({ data }) => {
+      if (active) setStage(data === 'incomplete' ? 'details' : data === 'pending' || data === 'approved' || data === 'declined' ? data : 'email')
+    })
+    return () => { active = false }
   }, [])
 
-  const request = language === 'ta' ? {
-    submit: 'பதிவுக்கு விண்ணப்பிக்கவும்',
-    info: 'நிறுவனப் பதிவுக்கு எப்போது வேண்டுமானாலும் விண்ணப்பிக்கலாம். ஒப்புதல் கிடைத்ததும் தொடர்பு மின்னஞ்சல் மூலம் அழைப்பு அனுப்பப்படும்.',
-    limited: 'பதிவுக் கோரிக்கைகள் அதிகமாக உள்ளன. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.',
-    sent: 'கோரிக்கை பரிசீலனைக்கு அனுப்பப்பட்டது.',
-    enter: 'அழைப்பைப் பயன்படுத்தவும்', back: 'பதிவுக்கு விண்ணப்பிக்கவும்',
-  } : {
-    submit: 'Request registration',
-    info: 'Request an enterprise workspace at any time. If approved, we will send an invitation to your contact email.',
-    limited: 'Registration intake is busy. Please try again later.',
-    sent: 'Registration request submitted for review.',
-    enter: 'Use an invitation', back: 'Request registration',
-  }
-
-  async function register(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const secret = new URLSearchParams(window.location.hash.slice(1)).get('invite')
+    const client = createClient()
     setBusy(true)
-    setResult(undefined)
-    setIntakeBusy(false)
+    setMessage('')
     try {
-      if (!hasInvite) {
-        const alias = demoLoginEmail(String(form.get('mobile')))
-        if (!alias) { setResult('invalid'); return }
-        if (form.get('website')) { setRequestSent(true); return }
-        const { data, error } = await createClient().rpc('request_teaminbox_registration', {
-          enterprise: String(form.get('enterprise')),
-          administrator: String(form.get('name')),
-          mobile: '+' + alias.split('@')[0],
-          email: String(form.get('email')),
+      if (stage === 'email') {
+        if (form.get('website')) return
+        const email = String(form.get('email')).trim().toLowerCase()
+        const prepared = await fetch('/api/enterprise/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
         })
-        if (error?.code === 'PT429') setIntakeBusy(true)
-        else if (error || !data) setResult(error ? 'unavailable' : 'invalid')
-        else setRequestSent(true)
+        if (prepared.status === 429) {
+          setMessage(tamil ? 'சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.' : 'Too many verification requests. Try again later.')
+          return
+        }
+        if (!prepared.ok) {
+          setMessage(tamil ? 'மின்னஞ்சல் சரிபார்ப்பு தற்போது கிடைக்கவில்லை. பின்னர் முயற்சிக்கவும்.' : 'Email verification is currently unavailable. Try again later.')
+          return
+        }
+        const { error } = await client.auth.signInWithOtp({
+          email,
+          options: { shouldCreateUser: false, emailRedirectTo: new URL('/auth/callback', location.origin).href },
+        })
+        if (error) throw error
+        setMessage(tamil ? 'இந்த உலாவியில் மின்னஞ்சல் இணைப்பைத் திறந்து தொடரவும்.' : 'Open the verification link from your email in this browser to continue.')
         return
       }
-      const status = await onboard({
-        kind: 'enterprise',
+
+      const alias = demoLoginEmail(String(form.get('mobile')))
+      const password = String(form.get('password'))
+      if (!alias || password.length < 12 || new TextEncoder().encode(password).length > 72) {
+        setMessage(t.invalid)
+        return
+      }
+      const updated = await client.auth.updateUser({ password })
+      if (updated.error) throw updated.error
+      const { error } = await client.rpc('teaminbox_submit_verified_registration', {
         enterprise: String(form.get('enterprise')),
-        name: String(form.get('name')),
-        mobile: String(form.get('mobile')),
-        email: String(form.get('email')),
-        password: String(form.get('password')),
-        invite: String(form.get('invite') || secret || '').trim(),
+        administrator: String(form.get('name')),
+        mobile: '+' + alias.split('@')[0],
       })
-      setResult(status)
-      if (status === 'created') window.history.replaceState(null, '', window.location.pathname)
+      if (error) throw error
+      setStage('pending')
     } catch {
-      setResult('unavailable')
+      setMessage(t.unavailable)
     } finally {
       setBusy(false)
     }
@@ -85,27 +85,27 @@ export default function RegisterEnterprise() {
       <LanguageSwitch value={language} onChange={setLanguage} />
     </div>
     <h1 className="text-3xl font-semibold">{t.register}</h1>
-    {requestSent ? <p role="status">{request.sent}</p> : result === 'created' ? <div className="grid gap-4">
-      <p role="status">{t.registered}</p>
-      <Link href="/login" className="w-fit underline">{t.signIn}</Link>
-    </div> : <>
-      <p className="text-sm text-muted-foreground">{hasInvite ? t.invitation : request.info} {t.unverified}</p>
-      <form className="grid gap-4" onSubmit={register}>
+    {stage === 'pending' && <p role="status">{tamil ? 'நிறுவனப் பதிவு ஒப்புதலுக்குக் காத்திருக்கிறது.' : 'Your enterprise registration is pending approval. Sign in later with your email and password to check its status.'}</p>}
+    {stage === 'declined' && <p role="status">{tamil ? 'நிறுவனப் பதிவு நிராகரிக்கப்பட்டது.' : 'Your registration was declined.'}</p>}
+    {stage === 'approved' && <Link className="underline" href="/dashboard">{tamil ? 'பணியிடத்தைத் திறக்கவும்' : 'Open your workspace'}</Link>}
+    {(stage === 'email' || stage === 'details') && <form className="grid gap-4" onSubmit={submit}>
+      {stage === 'email' ? <>
+        <Field label={t.email} name="email" type="email" maxLength={254} autoComplete="email" />
+        <input name="website" type="text" hidden tabIndex={-1} autoComplete="off" />
+      </> : <>
         <Field label={t.enterprise} name="enterprise" maxLength={120} autoComplete="organization" />
         <Field label={t.admin} name="name" maxLength={100} autoComplete="name" />
         <Field label={t.mobile} name="mobile" type="tel" autoComplete="tel" />
-        <Field label={t.email} name="email" type="email" maxLength={254} autoComplete="email" />
-        {hasInvite && <><Field label={t.password} name="password" type="password" minLength={12} maxLength={72} autoComplete="new-password" />
-        <Field label={t.invite} name="invite" required={false} maxLength={64} autoComplete="off" /></>}
-        {!hasInvite && <input name="website" type="text" hidden tabIndex={-1} autoComplete="off" />}
-        {intakeBusy && <p role="alert" className="text-sm text-destructive">{request.limited}</p>}
-        {result && <p role="alert" className="text-sm text-destructive">{result === 'invite' ? t.expired : t[result]}</p>}
-        <button className={actionClass} disabled={busy}>{busy ? t.saving : hasInvite ? t.register : request.submit}</button>
-      </form>
-      <button type="button" className="w-fit underline" onClick={() => { setHasInvite(!hasInvite); setResult(undefined); setIntakeBusy(false) }}>
-        {hasInvite ? request.back : request.enter}
-      </button>
-      <Link href="/login" className="w-fit underline">{t.signIn}</Link>
-    </>}
+        <p>{t.unverified}</p>
+        <Field label={t.password} name="password" type="password" minLength={12} maxLength={72} autoComplete="new-password" />
+      </>}
+      {message && <p role="status">{message}</p>}
+      <button className={actionClass} disabled={busy}>{busy ? t.saving : stage === 'details' ? t.register : tamil ? 'மின்னஞ்சலைச் சரிபார்க்கவும்' : 'Verify email'}</button>
+    </form>}
+    {stage === 'email' && <Link href="/login" className="w-fit underline">{t.signIn}</Link>}
+    {stage !== 'email' && stage !== 'loading' && <button className="w-fit underline" onClick={async () => {
+      await createClient().auth.signOut({ scope: 'local' })
+      window.location.assign('/login')
+    }}>{tamil ? 'வெளியேறு' : 'Sign out'}</button>}
   </main>
 }

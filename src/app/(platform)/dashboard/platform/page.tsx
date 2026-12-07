@@ -10,7 +10,7 @@ type Registration = {
   email: string
   mobile: string
   decision: 'approved' | 'declined' | null
-  expires_at: string | null
+  verified: boolean
 }
 
 type Overview = {
@@ -29,8 +29,6 @@ export default function PlatformPage() {
   const [overview, setOverview] = useState<Overview>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [invitation, setInvitation] = useState('')
-  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -50,16 +48,12 @@ export default function PlatformPage() {
     setBusy(true)
     setError('')
     try {
-      const { data, error: failure } = await createClient().rpc(action, args)
+      const { error: failure } = await createClient().rpc(action, args)
       if (failure) throw failure
-      if (data?.invitation) {
-        setInvitation(new URL('/register#invite=' + data.invitation, window.location.origin).href)
-        setCopied(false)
-      }
       setOverview(await loadOverview())
     } catch (failure) {
       const conflict = typeof failure === 'object' && failure !== null && 'code' in failure && failure.code === 'PT409'
-      setError(conflict ? 'This request has already been resolved, its mobile is registered, or its invitation is still valid.' : 'The action could not be completed. Refresh to check its status.')
+      setError(conflict ? 'This request is resolved, its email needs verification, or an account already uses its details.' : 'The action could not be completed. Refresh to check its status.')
     } finally {
       setBusy(false)
     }
@@ -67,39 +61,33 @@ export default function PlatformPage() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">Platform administration</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Platform administration</h1>
+        {overview && <button className="underline" onClick={async () => {
+          await createClient().auth.signOut({ scope: 'local' })
+          window.location.assign('/owner/login')
+        }}>Sign out</button>}
+      </div>
       {error && <p role="alert">{error}</p>}
       {!overview && !error && <p role="status">Loading platform administration…</p>}
-      {invitation && (
-        <section className="space-y-2 rounded border p-4">
-          <h2 className="font-semibold">Single-use administrator invitation</h2>
-          <p>Share privately with the verified requester. This link expires in seven days and is only shown on issuance.</p>
-          <input aria-label="Private administrator invitation" className="w-full rounded border bg-background p-2" value={invitation} readOnly />
-          <button className="mr-4 underline" onClick={() => {
-            void navigator.clipboard.writeText(invitation).then(() => setCopied(true), () => setError('Select and copy the invitation manually.'))
-          }}>{copied ? 'Copied' : 'Copy link'}</button>
-          <button className="underline" onClick={() => setInvitation('')}>Hide link</button>
-        </section>
-      )}
       {overview && (
         <>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">Registration requests</h2>
             {!overview.requests.length && <p>No unresolved or recently declined requests.</p>}
             {overview.requests.map((request) => {
-              const valid = request.expires_at && Date.parse(request.expires_at) > Date.now()
               return (
                 <article key={request.id} className="space-y-1 break-words rounded border p-4">
                   <h3 className="font-semibold">{request.enterprise}</h3>
                   <p>{request.administrator} · {request.email} · {request.mobile}</p>
-                  <p>{request.decision === 'declined' ? 'Declined' : valid ? 'Invitation awaiting activation' : request.decision === 'approved' ? 'Invitation expired' : 'Awaiting review'}</p>
-                  {request.decision !== 'declined' && (
+                  <p>{request.decision === 'declined' ? 'Declined' : request.verified ? request.decision === 'approved' ? 'Approved' : 'Verified email · awaiting review' : 'Legacy request · applicant must verify email through registration'}</p>
+                  {request.decision !== 'declined' && !(request.decision === 'approved' && request.verified) && (
                     <div className="flex flex-wrap gap-4">
-                      {!valid && <button disabled={busy || !!invitation} className="underline disabled:opacity-50" onClick={() => void mutate('teaminbox_platform_review', { target: request.id, decision: 'approve' })}>
-                        {request.decision === 'approved' ? 'Issue replacement invitation' : 'Approve and issue invitation'}
+                      {request.verified && <button disabled={busy} className="underline disabled:opacity-50" onClick={() => void mutate('teaminbox_platform_review', { target: request.id, decision: 'approve' })}>
+                        Approve registration
                       </button>}
                       <button disabled={busy} className="underline disabled:opacity-50" onClick={() => {
-                        if (window.confirm('Reject this registration and invalidate its invitation?')) void mutate('teaminbox_platform_review', { target: request.id, decision: 'decline' })
+                        if (window.confirm('Reject this registration?')) void mutate('teaminbox_platform_review', { target: request.id, decision: 'decline' })
                       }}>Reject</button>
                     </div>
                   )}

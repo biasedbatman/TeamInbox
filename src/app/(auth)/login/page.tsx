@@ -87,7 +87,9 @@ function LoginPageInner() {
     // back to /login — which looks like the page "just refreshing"
     // instead of signing in (issue #365). Mirrors the deliberate full
     // reload the invite-accept flow already uses in join/[token].
-    const destination = inviteToken
+    const registration = await supabase.rpc("teaminbox_registration_status");
+    const awaitingApproval = ["incomplete", "pending", "declined"].includes(registration.data);
+    const destination = awaitingApproval ? "/register" : inviteToken
       ? `/join/${encodeURIComponent(inviteToken)}`
       : "/dashboard";
     window.location.href = destination;

@@ -86,8 +86,16 @@ export async function middleware(request: NextRequest) {
   const protectedPaths = ['/dashboard', '/inbox', '/contacts', '/pipelines', '/broadcasts', '/automations', '/flows', '/agents', '/notifications', '/settings']
   if (!user && protectedPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
     const url = request.nextUrl.clone()
-    url.pathname = '/login'
+    url.pathname = request.nextUrl.pathname === '/dashboard/platform' ? '/owner/login' : '/login'
     return withRefreshedCookies(NextResponse.redirect(url))
+  }
+
+  if (user?.app_metadata?.teaminbox_identity === 'pending_enterprise' &&
+      protectedPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
+    const { data: status } = await supabase.rpc('teaminbox_registration_status')
+    if (status !== 'approved') {
+      return withRefreshedCookies(NextResponse.redirect(new URL('/register', request.url)))
+    }
   }
 
   // API routes that need auth (not webhooks)
