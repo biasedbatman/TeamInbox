@@ -40,11 +40,14 @@ export async function POST(request: Request) {
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
-  const { data: allowed, error: limitError } = await admin.rpc('teaminbox_reserve_verification', {
+  const { data: retryAfter, error: limitError } = await admin.rpc('teaminbox_verification_retry_after', {
     address_hash: createHash('sha256').update(email).digest('hex'),
   })
   if (limitError) return reply(503)
-  if (!allowed) return reply(429)
+  if (typeof retryAfter !== 'number') return reply(503)
+  if (retryAfter > 0) return new Response(null, {
+    status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': String(retryAfter) },
+  })
   const { error } = await admin.auth.admin.createUser({
     email,
     email_confirm: false,

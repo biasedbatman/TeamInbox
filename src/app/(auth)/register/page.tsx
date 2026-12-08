@@ -41,19 +41,26 @@ export default function RegisterEnterprise() {
           body: JSON.stringify({ email }),
         })
         if (prepared.status === 429) {
-          setMessage(tamil ? 'சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.' : 'Too many verification requests. Try again later.')
+          const seconds = Number(prepared.headers.get('Retry-After'))
+          const retryAt = new Date(Date.now() + seconds * 1000).toLocaleTimeString(tamil ? 'ta' : 'en', {
+            hour: 'numeric', minute: '2-digit', second: '2-digit',
+          })
+          setMessage(seconds > 0
+            ? tamil ? `${retryAt} மணிக்கு மீண்டும் முயற்சிக்கவும்.` : `Try again at ${retryAt} (your local time).`
+            : tamil ? 'சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.' : 'Too many verification requests. Try again later.')
           return
         }
         if (!prepared.ok) {
           setMessage(tamil ? 'மின்னஞ்சல் சரிபார்ப்பு தற்போது கிடைக்கவில்லை. பின்னர் முயற்சிக்கவும்.' : 'Email verification is currently unavailable. Try again later.')
           return
         }
-        const { error } = await client.auth.signInWithOtp({
+        const { error } = await client.auth.resend({
           email,
-          options: { shouldCreateUser: false, emailRedirectTo: new URL('/auth/callback', location.origin).href },
+          type: 'signup',
+          options: { emailRedirectTo: new URL('/auth/callback', location.origin).href },
         })
         if (error) throw error
-        setMessage(tamil ? 'இந்த உலாவியில் மின்னஞ்சல் இணைப்பைத் திறந்து தொடரவும்.' : 'Open the verification link from your email in this browser to continue.')
+        setMessage(tamil ? 'இந்த உலாவியில் மின்னஞ்சல் இணைப்பைத் திறந்து தொடரவும்.' : 'Open the verification link in your email to continue.')
         return
       }
 
